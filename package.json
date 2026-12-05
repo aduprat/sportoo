@@ -1,0 +1,11 @@
+{
+  "name": "sportoo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Planificateur de tournois de sports collectifs (100 % navigateur, hébergé sur GitHub Pages)",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/scheduler.test.js",
+    "start": "npx --yes serve ."
+  }
+}

@@ -1,0 +1,123 @@
+/* Sportoo — documents A4 (aperçu à l'écran + impression) */
+
+.page {
+  --dc: #ff6a2b;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 12mm 13mm;
+  background: #fff;
+  color: #1d1b3a;
+  font-family: 'Nunito', system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.35;
+  box-shadow: 0 0 0 2.5px #1d1b3a, 6px 6px 0 2.5px #1d1b3a;
+  border-radius: 4px;
+  flex: none;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.doc-preview .page { zoom: .62; }
+@media (max-width: 900px) { .doc-preview .page { zoom: .42; } }
+
+/* En-tête */
+.doc-head { position: relative; border-bottom: 3px solid #1d1b3a; padding-bottom: 5mm; margin-bottom: 6mm; }
+.doc-head::after { content: ''; position: absolute; left: 0; bottom: -3px; width: 38%; height: 7px; background: var(--dc); border-radius: 4px 4px 0 0; }
+.doc-top { display: flex; align-items: center; gap: 3mm; font-weight: 800; font-size: 10pt; }
+.doc-ball { width: 9mm; height: 9mm; flex: none; }
+.doc-event { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 12pt; }
+.doc-meta { margin-left: auto; color: #4a4766; font-weight: 700; }
+.doc-kicker { margin-top: 5mm; display: inline-block; background: var(--dc); color: #fff; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: 9pt; padding: 1mm 3mm; border-radius: 99px; border: 1.5px solid #1d1b3a; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
+.doc-title { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 30pt; line-height: 1.05; margin: 2mm 0 0; display: flex; align-items: center; gap: 3mm; }
+.doc-sub { margin-top: 2mm; font-size: 12pt; color: #4a4766; font-weight: 600; }
+.doc-sub strong { color: #1d1b3a; }
+
+/* Éléments communs */
+.d-team { display: inline-flex; align-items: center; gap: 1.5mm; font-weight: 800; }
+.d-dot { width: 3mm; height: 3mm; border-radius: 50%; background: var(--c); border: 1.2px solid #1d1b3a; flex: none; font-style: normal; }
+.d-tbd { font-style: italic; font-weight: 700; color: #4a4766; }
+.d-pool { display: inline-block; font-size: 7.5pt; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; padding: .3mm 2mm; border-radius: 99px; background: var(--pc); color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); white-space: nowrap; }
+.d-final { background: #1d1b3a; }
+.d-num { font-family: 'Fredoka', sans-serif; font-weight: 600; color: #4a4766; font-size: 9pt; }
+.d-court { display: inline-grid; place-items: center; width: 6mm; height: 6mm; border-radius: 50%; background: var(--cc); color: #fff; border: 1.2px solid #1d1b3a; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 8.5pt; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); vertical-align: middle; }
+.d-court-xl { width: 15mm; height: 15mm; font-size: 24pt; border-width: 2px; }
+.d-foot { margin-top: 8mm; text-align: center; font-weight: 700; color: #4a4766; }
+.d-note { margin-top: 4mm; font-size: 9.5pt; font-style: italic; color: #4a4766; }
+.d-score { display: inline-flex; align-items: center; gap: 1.5mm; }
+.d-score i { display: inline-block; width: 12mm; height: 8mm; border: 1.8px solid #1d1b3a; border-radius: 2mm; background: #fff; }
+.d-score b { font-weight: 800; }
+
+/* Tableaux */
+.d-table { width: 100%; border-collapse: collapse; }
+.d-table thead th { background: #1d1b3a; color: #fff; font-family: 'Fredoka', sans-serif; font-weight: 500; text-align: left; padding: 2mm 2.2mm; font-size: 10pt; }
+.d-table thead th:first-child { border-radius: 2mm 0 0 0; }
+.d-table thead th:last-child { border-radius: 0 2mm 0 0; }
+.d-table td, .d-table th { padding: 1.6mm 2mm; border-bottom: 1px solid #ddd5c8; vertical-align: middle; }
+.d-table tr { break-inside: avoid; page-break-inside: avoid; }
+.d-table thead { display: table-header-group; }
+.d-time { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 12pt; white-space: nowrap; width: 18mm; text-align: left; }
+.d-pause td { background: #fff1bf; text-align: center; font-weight: 800; padding: 1.8mm; }
+.d-empty { color: #c1b9ab; text-align: center; }
+.d-right { text-align: right; }
+.d-right .d-team { flex-direction: row; }
+
+/* Planning complet */
+.d-pools { display: grid; grid-template-columns: repeat(auto-fit, minmax(38mm, 1fr)); gap: 3mm; margin-bottom: 6mm; }
+.d-poolbox { border: 1.8px solid #1d1b3a; border-radius: 3mm; overflow: hidden; break-inside: avoid; }
+.d-poolbox-head { background: var(--pc); color: #fff; font-family: 'Fredoka', sans-serif; font-weight: 600; padding: 1.2mm 2.5mm; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); display: flex; align-items: center; gap: 2mm; }
+.d-poolbox-head b { display: inline-grid; place-items: center; width: 6mm; height: 6mm; border-radius: 1.5mm; background: rgba(255, 255, 255, .25); }
+.d-poolbox ul { list-style: none; margin: 0; padding: 1.5mm 2.5mm 2mm; font-size: 9.5pt; }
+.d-poolbox li { padding: .4mm 0; }
+.d-match { border-left: 2.2mm solid var(--pc); background: #fbf7f0; border-radius: 1.5mm; padding: .8mm 2mm; }
+.d-grid td { padding-top: 1.1mm; padding-bottom: 1.1mm; }
+.d-match-top { display: flex; align-items: center; justify-content: space-between; gap: 2mm; margin-bottom: .6mm; }
+.d-match-teams { display: flex; flex-wrap: wrap; align-items: center; gap: .5mm 1.5mm; font-size: 9.5pt; }
+.d-vs { color: #4a4766; font-weight: 800; }
+.d-grid.cols-4 .d-match-teams, .d-grid.cols-5 .d-match-teams, .d-grid.cols-6 .d-match-teams { font-size: 8.5pt; }
+.d-grid.cols-5 .d-pool, .d-grid.cols-6 .d-pool { font-size: 6.5pt; }
+
+/* Planning par équipe */
+.d-mates { margin-bottom: 5mm; font-size: 11pt; }
+.d-mates span { font-weight: 800; }
+.d-tm-list { list-style: none; margin: 0; padding: 0; }
+.d-tm-match { display: flex; align-items: center; gap: 5mm; padding: 3.5mm 4mm; border: 2px solid #1d1b3a; border-radius: 4mm; background: #fbf7f0; break-inside: avoid; }
+.d-tm-time { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 22pt; min-width: 27mm; }
+.d-tm-body { flex: 1; display: flex; flex-direction: column; gap: 1mm; }
+.d-tm-opp { font-size: 14pt; }
+.d-tm-meta { color: #4a4766; font-weight: 700; display: flex; align-items: center; gap: 1.5mm; }
+.d-rest { text-align: center; font-size: 9.5pt; font-weight: 700; color: #4a4766; padding: 1.5mm 0; position: relative; }
+.d-rest::before { content: ''; position: absolute; left: 15mm; top: 0; bottom: 0; border-left: 2px dashed #b9b1a3; }
+.d-callout { margin-top: 6mm; padding: 4mm 5mm; border-radius: 4mm; background: #fff1bf; border: 2px solid #1d1b3a; font-size: 11.5pt; }
+
+/* Table de marque */
+.d-court-table td { padding-top: 2.2mm; padding-bottom: 2.2mm; }
+.d-scorecell { text-align: center; white-space: nowrap; }
+
+/* Panneau de terrain */
+.page-sign { display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; padding: 16mm 14mm; border-top: 14mm solid var(--cc); }
+.sign-top { display: flex; align-items: center; gap: 3mm; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 18pt; }
+.sign-top .doc-ball { width: 12mm; height: 12mm; }
+.sign-label { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 54pt; text-transform: uppercase; letter-spacing: .08em; line-height: 1; margin-top: 6mm; }
+.sign-num { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 330pt; line-height: .9; color: var(--cc); -webkit-text-stroke: 5px #1d1b3a; paint-order: stroke fill; text-shadow: 10px 10px 0 #1d1b3a; }
+.sign-bottom { display: flex; flex-direction: column; gap: 2mm; font-family: 'Fredoka', sans-serif; font-size: 22pt; font-weight: 600; }
+.sign-name { font-size: 28pt; }
+
+/* ------------------------------------------------------------ Impression */
+@page { size: A4 portrait; margin: 10mm; }
+
+@media print {
+  html, body { background: #fff !important; }
+  body { margin: 0; }
+  .no-print, .topbar, .steps, .panel-head, .panel-nav, .toast, .skip-link, #home { display: none !important; }
+  .panel:not(#panel-docs) { display: none !important; }
+  .panel { animation: none !important; }
+  main { padding: 0 !important; max-width: none !important; margin: 0 !important; }
+  .doc-preview { display: block; padding: 0; overflow: visible; }
+  .doc-preview .page {
+    zoom: 1 !important;
+    width: auto; min-height: 0; padding: 0; margin: 0;
+    box-shadow: none; border-radius: 0;
+    break-after: page; page-break-after: always;
+  }
+  .doc-preview .page:last-child { break-after: auto; page-break-after: auto; }
+  .doc-preview .page-sign { height: 276mm; padding: 10mm 8mm; overflow: hidden; }
+}

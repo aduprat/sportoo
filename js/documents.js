@@ -121,8 +121,9 @@ export function renderDocuments(T, sched, opts) {
       const items = ms.map((m) => {
         const opp = m.a === tm.id ? m.b : m.a;
         const rest = prev ? m.start - prev.end : null;
+        const chained = prev && m.slot === prev.slot + 1 && !sched.slots[m.slot].pause;
         prev = m;
-        return `${rest !== null ? `<li class="d-rest">${rest > 0 ? `Repos · ${formatDuration(rest)}` : 'Enchaînement direct'}</li>` : ''}
+        return `${rest !== null ? `<li class="d-rest ${chained ? 'd-chained' : ''}">${chained ? `⚠ Match suivant enchaîné${rest > 0 ? ` (${formatDuration(rest)} de battement)` : ''}` : `Repos · ${formatDuration(rest)}`}</li>` : ''}
           <li class="d-tm-match">
             <span class="d-tm-time">${formatTime(m.start)}</span>
             <span class="d-tm-body">

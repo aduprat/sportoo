@@ -89,4 +89,23 @@ assert.equal(fp.rounds[0].matches[0].labelB, 'Meilleur 2e');
   console.log('✓ ajustements manuels (déplacement, échange, créneaux vides, ajout d\'équipe)');
 }
 
+// ---- Matchs consécutifs : avertissement, et remise à zéro par une pause
+{
+  const t = { pools: [ids(4)], courts: courts(2), settings: { ...base, maxConsecutive: 2 } };
+  const sc = buildSchedule(t);
+  const all = sc.slots.flatMap((x) => x.matches);
+  assert.equal(sc.summary.conflictCount, 0, 'deux matchs de suite ne sont pas une erreur');
+  assert.ok(sc.summary.streakCount > 0, 'mais ils sont signalés');
+  assert.ok(sc.warnings.some((w) => w.level === 'warn' && /enchaîné/.test(w.text)));
+  assert.ok(all.every((m) => !m.issues.length));
+  // Même plan, avec une pause entre les créneaux 1 et 2 : plus d'enchaînement à cet endroit.
+  const plan = planFromSchedule(sc);
+  const withPause = buildSchedule({ ...t, plan, settings: { ...t.settings, pauses: [{ label: 'Pause', start: '09:15', duration: 10 }] } });
+  assert.ok(withPause.slots[1].pause, 'pause avant le 2e créneau');
+  const chainedNoPause = sc.slots[1].matches.filter((m) => m.warns.length).length;
+  assert.ok(chainedNoPause > 0, 'sans pause, le 2e créneau a des enchaînements');
+  assert.ok(withPause.slots[1].matches.every((m) => !m.warns.length), 'avec la pause, la série repart à zéro');
+  console.log('✓ matchs consécutifs signalés en avertissement, pause = remise à zéro');
+}
+
 console.log('Tous les tests passent ✔');

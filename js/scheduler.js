@@ -295,7 +295,8 @@ function autoLayout({ poolReq, finalReq, courts, maxC, start, dur, gap, pauses, 
 }
 
 /** Planning ajusté à la main : on part du plan enregistré et on complète. */
-function layoutFromPlan(plan, { poolReq, finalReq, courts, maxC }) {
+function layoutFromPlan(plan, { poolReq, finalReq, courts, maxC, start, dur, gap, pauses }) {
+  const tl = makeTimeline({ start, dur, gap, pauses });
   const req = new Map([...poolReq, ...finalReq].map((m) => [m.key, m]));
   const entries = Array.isArray(plan.entries) ? plan.entries : [];
   const rests = Array.isArray(plan.rest) ? plan.rest : [];
@@ -315,10 +316,11 @@ function layoutFromPlan(plan, { poolReq, finalReq, courts, maxC }) {
 
   // Matchs nouveaux (équipe ajoutée, poule modifiée…) : au plus tôt possible.
   const plays = (s, id) => s >= 0 && s < slots.length && slots[s].matches.some((m) => m.a === id || m.b === id);
+  // Une pause interrompt la série de matchs consécutifs.
   const runIf = (s, id) => {
     let r = 1;
-    for (let k = s - 1; plays(k, id); k--) r++;
-    for (let k = s + 1; plays(k, id); k++) r++;
+    for (let k = s - 1; !tl.get(k + 1).pause && plays(k, id); k--) r++;
+    for (let k = s + 1; !tl.get(k).pause && plays(k, id); k++) r++;
     return r;
   };
   for (const m of poolReq) {
@@ -460,7 +462,7 @@ export function buildSchedule(t) {
     const tl = timeline.get(i);
     const ms = sl.matches.map((m) => {
       num++;
-      return { ...m, num, id: `M${num}`, slot: i, start: tl.start, end: tl.end, issues: [] };
+      return { ...m, num, id: `M${num}`, slot: i, start: tl.start, end: tl.end, issues: [], warns: [] };
     });
     slots.push({ index: i, start: tl.start, end: tl.end, pause: tl.pause, matches: ms, phase: ms.some((m) => m.phase === 'final') ? 'final' : 'pool' });
   });
@@ -483,9 +485,10 @@ export function buildSchedule(t) {
         prev.issues.push(`${nameOf(id)} a deux matchs en même temps`);
         continue;
       }
+      // Deux créneaux qui se suivent sans pause entre eux = matchs consécutifs.
       if (prev && m.slot === prev.slot + 1 && !slots[m.slot].pause) run++; else run = 1;
       if (prev) st.longestWait = Math.max(st.longestWait, m.start - prev.end);
-      if (run > maxC) m.issues.push(`${nameOf(id)} enchaîne ${run} matchs d'affilée`);
+      if (run >= 2) m.warns.push(`${nameOf(id)} enchaîne ${run} matchs d'affilée`);
       st.maxStreak = Math.max(st.maxStreak, run);
       prev = m;
     }
@@ -501,13 +504,15 @@ export function buildSchedule(t) {
       if (dep && dep.slot >= m.slot) m.issues.push(`doit se jouer après ${dep.id} (${dep.code})`);
     }
   }
-  allMatches.forEach((m) => { m.issues = [...new Set(m.issues)]; });
+  allMatches.forEach((m) => { m.issues = [...new Set(m.issues)]; m.warns = [...new Set(m.warns)]; });
   const conflictCount = allMatches.filter((m) => m.issues.length).length;
+  const streakCount = allMatches.filter((m) => m.warns.length).length;
   const counts = [...teamStats.values()].map((x) => x.matches.length);
 
   // Avertissements.
   if (teamIds.length < 2) warnings.push({ level: 'error', text: 'Ajoutez au moins 2 équipes pour pouvoir générer un planning.' });
   if (conflictCount) warnings.push({ level: 'error', text: `${conflictCount} match${conflictCount > 1 ? 's posent' : ' pose'} problème (signalé${conflictCount > 1 ? 's' : ''} en rouge dans la grille).` });
+  if (streakCount) warnings.push({ level: 'warn', text: `${streakCount} match${streakCount > 1 ? 's' : ''} enchaîné${streakCount > 1 ? 's' : ''} sans repos par une équipe (signalé${streakCount > 1 ? 's' : ''} en orange). C'est possible, mais à surveiller.` });
   pools.forEach((ids, i) => {
     if (ids.length === 0) warnings.push({ level: 'warn', text: `La poule ${poolName(i)} est vide.` });
     else if (ids.length === 1) warnings.push({ level: 'warn', text: `La poule ${poolName(i)} n'a qu'une seule équipe : elle ne jouera aucun match de poule.` });
@@ -542,6 +547,7 @@ export function buildSchedule(t) {
       maxStreak: globalMaxStreak,
       idleCourtSlots: poolSlotCount * courts - poolReq.length,
       conflictCount,
+      streakCount,
       courts,
       maxConsecutive: maxC,
     },

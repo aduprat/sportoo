@@ -404,7 +404,7 @@ function renderTiming() {
       <div class="field">
         <span id="maxc-label">Nombre maximum de matchs d'affilée pour une équipe</span>
         ${stepper('maxConsecutive', s.maxConsecutive, 1, 10, "Matchs d'affilée maximum")}
-        <p class="hint">${s.maxConsecutive === 1 ? '✅ Recommandé : chaque équipe se repose au moins un créneau entre deux matchs.' : `Une équipe pourra jouer jusqu'à ${s.maxConsecutive} matchs à la suite avant d'avoir une pause.`}</p>
+        <p class="hint">${s.maxConsecutive === 1 ? '✅ Recommandé : chaque équipe se repose au moins un créneau entre deux matchs.' : `Une équipe pourra jouer jusqu'à ${s.maxConsecutive} matchs à la suite : ces enchaînements seront signalés en orange dans le planning.`} Une pause remet le compteur à zéro.</p>
       </div>
     </div>
   </div>
@@ -448,13 +448,14 @@ function matchCard(m) {
   const label = ui.moving && !picked
     ? `Échanger avec ${m.id} : ${sideText(m, 'a')} contre ${sideText(m, 'b')}`
     : `${m.id}, ${formatTime(m.start)}, ${court} : ${sideText(m, 'a')} contre ${sideText(m, 'b')}. ${picked ? 'Sélectionné, choisissez où le placer.' : 'Activer pour déplacer.'}`;
-  return `<div class="match ${isPool ? '' : 'match-final'} ${hl ? 'is-hl' : ''} ${dim ? 'is-dim' : ''} ${picked ? 'is-picked' : ''} ${m.issues.length ? 'has-issue' : ''}"
+  return `<div class="match ${isPool ? '' : 'match-final'} ${hl ? 'is-hl' : ''} ${dim ? 'is-dim' : ''} ${picked ? 'is-picked' : ''} ${m.issues.length ? 'has-issue' : m.warns.length ? 'has-warn' : ''}"
       style="--pc:${color}" role="button" tabindex="0" draggable="true"
       data-action="pick" data-id="${esc(m.key)}" data-mkey="${esc(m.key)}" data-slot="${m.slot}" data-court="${m.court}"
       aria-pressed="${picked}" aria-label="${esc(label)}">
     <span class="match-tag"><span>${m.id} · ${isPool ? `Poule ${poolName(m.pool)}` : esc(m.roundName)}</span><span class="grip" aria-hidden="true">⋮⋮</span></span>
     ${matchSide(m, 'a')}<span class="vs" aria-hidden="true">vs</span>${matchSide(m, 'b')}
-    ${m.issues.length ? `<span class="match-issue"><span aria-hidden="true">⚠</span> ${esc(m.issues.join(' · '))}</span>` : ''}
+    ${m.issues.length ? `<span class="match-issue"><span aria-hidden="true">⛔</span> ${esc(m.issues.join(' · '))}</span>` : ''}
+    ${m.warns.length ? `<span class="match-warn"><span aria-hidden="true">⚠</span> ${esc(m.warns.join(' · '))}</span>` : ''}
   </div>`;
 }
 
@@ -497,7 +498,7 @@ function renderPlanning() {
       <td>${st.matches.length}</td>
       <td>${first ? formatTime(first.start) : '—'}</td>
       <td>${lastM ? formatTime(lastM.end) : '—'}</td>
-      <td class="${st.maxStreak > s.maxConsecutive ? 'bad' : ''}">${st.maxStreak}</td>
+      <td class="${st.maxStreak > 1 ? 'warn' : ''}">${st.maxStreak}</td>
       <td>${st.matches.length > 1 ? formatDuration(st.longestWait) : '—'}</td>
     </tr>`;
   }).join('');
@@ -508,7 +509,7 @@ function renderPlanning() {
     <div class="sum sum-hot"><span class="sum-label">Fin estimée</span><span class="sum-value">${formatTime(s.end)}</span></div>
     <div class="sum"><span class="sum-label">Matchs</span><span class="sum-value">${s.poolMatchCount + s.finalMatchCount}</span></div>
     <div class="sum"><span class="sum-label">Matchs / équipe</span><span class="sum-value">${s.minPerTeam === s.maxPerTeam ? s.minPerTeam : `${s.minPerTeam}–${s.maxPerTeam}`}</span></div>
-    <div class="sum ${s.maxStreak <= s.maxConsecutive ? 'sum-ok' : 'sum-bad'}"><span class="sum-label">Max d'affilée</span><span class="sum-value">${s.maxStreak}</span></div>
+    <div class="sum ${s.maxStreak <= 1 ? 'sum-ok' : 'sum-warn'}"><span class="sum-label">Max d'affilée</span><span class="sum-value">${s.maxStreak}</span></div>
   </div>
   ${sc.warnings.length ? `<ul class="warnings">${sc.warnings.map((w) => `<li class="w-${w.level}"><span aria-hidden="true">${icons[w.level]}</span> ${esc(w.text)}</li>`).join('')}</ul>` : ''}
   <div class="toolbar">

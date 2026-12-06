@@ -227,46 +227,35 @@ export function finalsPlan(pools, finals) {
   return { rounds, seeds, qualifiers: n };
 }
 
-/**
- * Construit le planning complet d'un tournoi.
- * t = { pools: [[teamId]], courts: [{name}], settings: {...} }
- */
-export function buildSchedule(t) {
-  const s = t.settings || {};
-  const courts = clampInt(Array.isArray(t.courts) ? t.courts.length : s.courts, 1, 50, 1);
-  const dur = clampInt(s.matchDuration, 1, 600, 12);
-  const gap = clampInt(s.changeover, 0, 240, 0);
-  const maxC = clampInt(s.maxConsecutive, 1, 20, 1);
-  const start = parseTime(s.startTime);
-  const pauses = (Array.isArray(s.pauses) ? s.pauses : [])
-    .map((p) => ({ label: p.label || 'Pause', start: parseTime(p.start), end: parseTime(p.start) + clampInt(p.duration, 0, 600, 0) }))
-    .filter((p) => p.end > p.start)
-    .sort((a, b) => a.start - b.start);
-  const pools = (Array.isArray(t.pools) ? t.pools : []).map((p) => p.slice());
-  const teamIds = pools.flat();
-  const warnings = [];
+/* ------------------------------------------------------------------ */
+/* Clés de match : stables d'un calcul à l'autre, pour les ajustements  */
+/* manuels.                                                             */
+export const poolKey = (a, b) => `P:${[a, b].sort().join('|')}`;
+export const finalKey = (code) => `F:${code}`;
 
-  const matches = [];
-  pools.forEach((ids, pi) => roundRobin(ids).forEach(([a, b]) => matches.push({ pool: pi, a, b })));
+const freeCourt = (sl, courts) => {
+  for (let c = 0; c < courts; c++) if (!sl.matches.some((m) => m.court === c)) return c;
+  return -1;
+};
 
-  // 1. Phase de poules : on essaie plusieurs organisations et on garde la meilleure.
+/** Planning automatique : poules (meilleur essai) puis phase finale. */
+function autoLayout({ poolReq, finalReq, courts, maxC, start, dur, gap, pauses, seed, breakMin }) {
   const tl0 = makeTimeline({ start, dur, gap, pauses });
   let bestSlots = [];
-  if (matches.length) {
+  if (poolReq.length) {
     let bestScore = Infinity;
-    const seed = clampInt(s.seed, 0, 2 ** 31, 1);
-    const trials = clampInt(3e6 / (matches.length ** 2), 12, 240, 40);
+    const trials = clampInt(3e6 / (poolReq.length ** 2), 12, 240, 40);
     for (let k = 0; k < trials; k++) {
       const rng = mulberry32(seed * 7919 + k * 104729 + 17);
-      const slots = runGreedy(matches, { courts, maxC, timeline: tl0 }, rng, seed === 1 && k === 0 ? 0 : 4);
+      const slots = runGreedy(poolReq, { courts, maxC, timeline: tl0 }, rng, seed === 1 && k === 0 ? 0 : 4);
       const sc = scoreSlots(slots);
       if (sc < bestScore) { bestScore = sc; bestSlots = slots; }
     }
   }
 
-  // 2. Attribution des terrains : une poule garde autant que possible le même terrain.
+  // Une poule garde autant que possible le même terrain.
   const poolCourt = new Map();
-  const placed = bestSlots.map((ms) => {
+  const layout = bestSlots.map((ms) => {
     const free = new Set(Array.from({ length: courts }, (_, i) => i));
     const sorted = ms.slice().sort((x, y) => x.pool - y.pool);
     const res = [];
@@ -281,70 +270,244 @@ export function buildSchedule(t) {
       res.push({ ...m, court: c });
     }
     for (const m of res) poolCourt.set(m.pool, m.court);
-    return res.sort((x, y) => x.court - y.court);
+    return { matches: res.sort((x, y) => x.court - y.court), rest: !res.length };
   });
 
-  // 3. Phase finale (facultative).
-  const fp = finalsPlan(pools, s.finals);
-  const finalsSlots = {};
-  const extra = {};
-  if (fp.rounds.length) {
-    const breakMin = clampInt(s.finals?.breakBefore, 0, 600, 0);
-    let si = placed.length;
-    if (si > 0 && breakMin > 0) extra[si] = { label: 'Pause avant la phase finale', minutes: breakMin };
+  if (finalReq.length) {
+    const extra = {};
+    let si = layout.length;
+    if (si > 0 && breakMin > 0) extra[si] = { label: '', minutes: breakMin };
     const tl = makeTimeline({ start, dur, gap, pauses, extra });
     const needGap = (idx) => maxC <= 1 && idx > 0 && !tl.get(idx).pause;
-    if (si > 0 && needGap(si)) si++;
-    fp.rounds.forEach((round, ri) => {
-      for (let i = 0; i < round.matches.length; i += courts) {
-        finalsSlots[si] = round.matches.slice(i, i + courts).map((fm, c) => ({
-          phase: 'final', pool: null, a: null, b: null, labelA: fm.labelA, labelB: fm.labelB,
-          code: fm.code, roundName: fm.name, court: c,
-        }));
+    const pushRest = () => { layout.push({ matches: [], rest: true }); si++; };
+    if (si > 0 && needGap(si)) pushRest();
+    const rounds = [...new Set(finalReq.map((m) => m.round))];
+    rounds.forEach((r, ri) => {
+      const ms = finalReq.filter((m) => m.round === r);
+      for (let i = 0; i < ms.length; i += courts) {
+        layout.push({ matches: ms.slice(i, i + courts).map((m, c) => ({ ...m, court: c })), rest: false });
         si++;
       }
-      if (ri < fp.rounds.length - 1 && needGap(si)) si++;
+      if (ri < rounds.length - 1 && needGap(si)) pushRest();
     });
   }
+  return layout;
+}
 
+/** Planning ajusté à la main : on part du plan enregistré et on complète. */
+function layoutFromPlan(plan, { poolReq, finalReq, courts, maxC }) {
+  const req = new Map([...poolReq, ...finalReq].map((m) => [m.key, m]));
+  const entries = Array.isArray(plan.entries) ? plan.entries : [];
+  const rests = Array.isArray(plan.rest) ? plan.rest : [];
+  const n = Math.max(0, ...entries.map((e) => e.slot + 1), ...rests.map((r) => r + 1));
+  const slots = Array.from({ length: Math.min(n, 2000) }, () => ({ matches: [], rest: false }));
+  rests.forEach((r) => { if (slots[r]) slots[r].rest = true; });
+  const used = new Set();
+  for (const e of entries) {
+    const m = req.get(e.key);
+    if (!m || used.has(e.key) || !(e.court >= 0 && e.court < courts) || !slots[e.slot]) continue;
+    const sl = slots[e.slot];
+    if (sl.matches.some((x) => x.court === e.court)) continue;
+    sl.matches.push({ ...m, court: e.court });
+    sl.rest = false;
+    used.add(e.key);
+  }
+
+  // Matchs nouveaux (équipe ajoutée, poule modifiée…) : au plus tôt possible.
+  const plays = (s, id) => s >= 0 && s < slots.length && slots[s].matches.some((m) => m.a === id || m.b === id);
+  const runIf = (s, id) => {
+    let r = 1;
+    for (let k = s - 1; plays(k, id); k--) r++;
+    for (let k = s + 1; plays(k, id); k++) r++;
+    return r;
+  };
+  for (const m of poolReq) {
+    if (used.has(m.key)) continue;
+    let lim = slots.findIndex((s) => s.matches.some((x) => x.phase === 'final'));
+    if (lim < 0) lim = slots.length;
+    let done = false;
+    for (let s = 0; s < lim && !done; s++) {
+      if (plays(s, m.a) || plays(s, m.b)) continue;
+      const c = freeCourt(slots[s], courts);
+      if (c < 0 || runIf(s, m.a) > maxC || runIf(s, m.b) > maxC) continue;
+      slots[s].matches.push({ ...m, court: c });
+      slots[s].rest = false;
+      done = true;
+    }
+    if (!done) slots.splice(lim, 0, { matches: [{ ...m, court: 0 }], rest: false });
+    used.add(m.key);
+  }
+  let cur = null;
+  for (const m of finalReq) {
+    if (used.has(m.key)) continue;
+    if (!cur || cur.round !== m.round || cur.matches.length >= courts) {
+      cur = { matches: [], rest: false, round: m.round };
+      slots.push(cur);
+    }
+    cur.matches.push({ ...m, court: cur.matches.length });
+    used.add(m.key);
+  }
+
+  const out = slots.filter((s) => s.matches.length || s.rest);
+  while (out.length && !out[0].matches.length) out.shift();
+  while (out.length && !out[out.length - 1].matches.length) out.pop();
+  out.forEach((s) => s.matches.sort((x, y) => x.court - y.court));
+  return out;
+}
+
+/** Photographie du planning affiché, pour pouvoir le modifier à la main. */
+export function planFromSchedule(sched) {
+  return {
+    entries: sched.slots.flatMap((sl) => sl.matches.map((m) => ({ key: m.key, slot: sl.index, court: m.court }))),
+    rest: sched.slots.filter((sl) => !sl.matches.length).map((sl) => sl.index),
+  };
+}
+
+function planToSlots(plan) {
+  const n = Math.max(0, ...plan.entries.map((e) => e.slot + 1), ...plan.rest.map((r) => r + 1));
+  const slots = Array.from({ length: n }, () => ({ cells: new Map(), rest: false }));
+  plan.rest.forEach((r) => { slots[r].rest = true; });
+  plan.entries.forEach((e) => slots[e.slot].cells.set(e.court, e.key));
+  return slots;
+}
+
+function slotsToPlan(slots) {
+  const kept = slots.filter((s) => s.cells.size || s.rest);
+  return {
+    entries: kept.flatMap((s, i) => [...s.cells].map(([court, key]) => ({ key, slot: i, court }))),
+    rest: kept.map((s, i) => (s.cells.size ? -1 : i)).filter((i) => i >= 0),
+  };
+}
+
+/**
+ * Déplace un match. target = { slot, court, insert }.
+ * - case libre : le match y va ;
+ * - case occupée : les deux matchs sont échangés ;
+ * - insert : un nouveau créneau est créé avant `slot`.
+ * Un créneau qui n'a plus aucun match est supprimé.
+ */
+export function applyMove(plan, key, { slot, court, insert = false }) {
+  const slots = planToSlots(plan);
+  let si = slots.findIndex((s) => [...s.cells.values()].includes(key));
+  if (si < 0) return plan;
+  const sc = [...slots[si].cells].find(([, k]) => k === key)[0];
+  if (insert) {
+    slots.splice(slot, 0, { cells: new Map(), rest: false });
+    if (si >= slot) si++;
+  } else {
+    if (slot === si && court === sc) return plan;
+    while (slots.length <= slot) slots.push({ cells: new Map(), rest: false });
+  }
+  const tgt = slots[slot];
+  const other = tgt.cells.get(court);
+  slots[si].cells.delete(sc);
+  if (other !== undefined && other !== key) slots[si].cells.set(sc, other);
+  tgt.cells.set(court, key);
+  tgt.rest = false;
+  return slotsToPlan(slots);
+}
+
+/** Supprime un créneau vide (créneau de repos). */
+export function removeSlot(plan, index) {
+  const slots = planToSlots(plan);
+  if (slots[index] && !slots[index].cells.size) slots.splice(index, 1);
+  return slotsToPlan(slots);
+}
+
+/**
+ * Construit le planning complet d'un tournoi.
+ * t = { pools: [[teamId]], courts: [{name}], settings: {...}, plan?: {entries, rest} }
+ */
+export function buildSchedule(t) {
+  const s = t.settings || {};
+  const courts = clampInt(Array.isArray(t.courts) ? t.courts.length : s.courts, 1, 50, 1);
+  const dur = clampInt(s.matchDuration, 1, 600, 12);
+  const gap = clampInt(s.changeover, 0, 240, 0);
+  const maxC = clampInt(s.maxConsecutive, 1, 20, 1);
+  const start = parseTime(s.startTime);
+  const breakMin = clampInt(s.finals?.breakBefore, 0, 600, 0);
+  const pauses = (Array.isArray(s.pauses) ? s.pauses : [])
+    .map((p) => ({ label: p.label || 'Pause', start: parseTime(p.start), end: parseTime(p.start) + clampInt(p.duration, 0, 600, 0) }))
+    .filter((p) => p.end > p.start)
+    .sort((a, b) => a.start - b.start);
+  const pools = (Array.isArray(t.pools) ? t.pools : []).map((p) => p.slice());
+  const teamIds = pools.flat();
+  const warnings = [];
+
+  const poolReq = [];
+  pools.forEach((ids, pi) => roundRobin(ids).forEach(([a, b]) => poolReq.push({
+    phase: 'pool', pool: pi, a, b, labelA: null, labelB: null, code: null, roundName: null, key: poolKey(a, b),
+  })));
+  const fp = finalsPlan(pools, s.finals);
+  const finalReq = fp.rounds.flatMap((r, ri) => r.matches.map((fm) => ({
+    phase: 'final', pool: null, a: null, b: null, labelA: fm.labelA, labelB: fm.labelB,
+    code: fm.code, roundName: fm.name, round: ri, key: finalKey(fm.code),
+  })));
+
+  const manual = !!(t.plan && Array.isArray(t.plan.entries) && t.plan.entries.length);
+  const ctx = { poolReq, finalReq, courts, maxC, start, dur, gap, pauses, seed: clampInt(s.seed, 0, 2 ** 31, 1), breakMin };
+  const layout = manual ? layoutFromPlan(t.plan, ctx) : autoLayout(ctx);
+
+  // Ligne du temps (avec la pause avant la phase finale).
+  const firstFinal = layout.findIndex((sl) => sl.matches.some((m) => m.phase === 'final'));
+  const extra = {};
+  if (firstFinal > 0 && breakMin > 0) extra[firstFinal] = { label: 'Pause avant la phase finale', minutes: breakMin };
   const timeline = makeTimeline({ start, dur, gap, pauses, extra });
-  const lastIndex = Math.max(placed.length - 1, ...Object.keys(finalsSlots).map(Number));
+
   const slots = [];
   let num = 0;
-  for (let i = 0; i <= lastIndex; i++) {
+  layout.forEach((sl, i) => {
     const tl = timeline.get(i);
-    const raw = i < placed.length
-      ? placed[i].map((m) => ({ ...m, phase: 'pool', labelA: null, labelB: null, code: null, roundName: null }))
-      : (finalsSlots[i] || []);
-    const ms = raw.map((m) => {
+    const ms = sl.matches.map((m) => {
       num++;
-      return { ...m, num, id: `M${num}`, slot: i, start: tl.start, end: tl.end };
+      return { ...m, num, id: `M${num}`, slot: i, start: tl.start, end: tl.end, issues: [] };
     });
-    slots.push({ index: i, start: tl.start, end: tl.end, pause: tl.pause, matches: ms, phase: i < placed.length ? 'pool' : 'final' });
-  }
+    slots.push({ index: i, start: tl.start, end: tl.end, pause: tl.pause, matches: ms, phase: ms.some((m) => m.phase === 'final') ? 'final' : 'pool' });
+  });
+  const allMatches = slots.flatMap((sl) => sl.matches);
 
-  // 4. Statistiques par équipe.
+  // Statistiques par équipe + contrôles.
   const teamStats = new Map(teamIds.map((id) => [id, { matches: [], maxStreak: 0, longestWait: 0 }]));
-  for (const sl of slots) for (const m of sl.matches) {
+  for (const m of allMatches) {
     if (m.a && teamStats.has(m.a)) teamStats.get(m.a).matches.push(m);
     if (m.b && teamStats.has(m.b)) teamStats.get(m.b).matches.push(m);
   }
   let globalMaxStreak = 0;
-  for (const st of teamStats.values()) {
+  const nameOf = (id) => (t.teams || []).find((x) => x.id === id)?.name || 'Une équipe';
+  for (const [id, st] of teamStats) {
     let run = 0;
     let prev = null;
     for (const m of st.matches) {
+      if (prev && m.slot === prev.slot) {
+        m.issues.push(`${nameOf(id)} a deux matchs en même temps`);
+        prev.issues.push(`${nameOf(id)} a deux matchs en même temps`);
+        continue;
+      }
       if (prev && m.slot === prev.slot + 1 && !slots[m.slot].pause) run++; else run = 1;
       if (prev) st.longestWait = Math.max(st.longestWait, m.start - prev.end);
+      if (run > maxC) m.issues.push(`${nameOf(id)} enchaîne ${run} matchs d'affilée`);
       st.maxStreak = Math.max(st.maxStreak, run);
       prev = m;
     }
     globalMaxStreak = Math.max(globalMaxStreak, st.maxStreak);
   }
+  const lastPoolSlot = Math.max(-1, ...allMatches.filter((m) => m.phase === 'pool').map((m) => m.slot));
+  const byCode = new Map(allMatches.filter((m) => m.code).map((m) => [m.code, m]));
+  for (const m of allMatches.filter((x) => x.phase === 'final')) {
+    if (m.slot <= lastPoolSlot) m.issues.push('programmé avant la fin des poules');
+    for (const lbl of [m.labelA, m.labelB]) {
+      const ref = /^(?:Vainqueur|Perdant) (\S+)$/.exec(lbl || '');
+      const dep = ref && byCode.get(ref[1]);
+      if (dep && dep.slot >= m.slot) m.issues.push(`doit se jouer après ${dep.id} (${dep.code})`);
+    }
+  }
+  allMatches.forEach((m) => { m.issues = [...new Set(m.issues)]; });
+  const conflictCount = allMatches.filter((m) => m.issues.length).length;
   const counts = [...teamStats.values()].map((x) => x.matches.length);
 
-  // 5. Avertissements.
+  // Avertissements.
   if (teamIds.length < 2) warnings.push({ level: 'error', text: 'Ajoutez au moins 2 équipes pour pouvoir générer un planning.' });
+  if (conflictCount) warnings.push({ level: 'error', text: `${conflictCount} match${conflictCount > 1 ? 's posent' : ' pose'} problème (signalé${conflictCount > 1 ? 's' : ''} en rouge dans la grille).` });
   pools.forEach((ids, i) => {
     if (ids.length === 0) warnings.push({ level: 'warn', text: `La poule ${poolName(i)} est vide.` });
     else if (ids.length === 1) warnings.push({ level: 'warn', text: `La poule ${poolName(i)} n'a qu'une seule équipe : elle ne jouera aucun match de poule.` });
@@ -359,23 +522,26 @@ export function buildSchedule(t) {
     warnings.push({ level: 'info', text: `Phase finale ajustée à ${fp.qualifiers} équipes qualifiées (pas assez d'équipes pour en qualifier ${s.finals.qualifiers}).` });
   }
 
+  const poolSlotCount = lastPoolSlot + 1;
   return {
     slots,
     teamStats,
     finals: fp,
     warnings,
+    manual,
     summary: {
       start: slots.length ? slots[0].start : start,
       end: endTime,
       slotLength: dur + gap,
-      poolSlotCount: placed.length,
+      poolSlotCount,
       slotCount: slots.length,
-      poolMatchCount: matches.length,
-      finalMatchCount: fp.rounds.reduce((a, r) => a + r.matches.length, 0),
+      poolMatchCount: poolReq.length,
+      finalMatchCount: finalReq.length,
       minPerTeam: counts.length ? Math.min(...counts) : 0,
       maxPerTeam: counts.length ? Math.max(...counts) : 0,
       maxStreak: globalMaxStreak,
-      idleCourtSlots: placed.length * courts - matches.length,
+      idleCourtSlots: poolSlotCount * courts - poolReq.length,
+      conflictCount,
       courts,
       maxConsecutive: maxC,
     },

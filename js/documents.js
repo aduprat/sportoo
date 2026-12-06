@@ -73,6 +73,43 @@ export function renderDocuments(T, sched, opts) {
     </section>`);
   }
 
+  /* ---- Classement par poule */
+  if (opts.standings) {
+    T.pools.forEach((ids, pi) => {
+      if (!ids.length) return;
+      const color = poolColor(pi);
+      const poolMatches = sched.slots.flatMap((sl) => sl.matches).filter((m) => m.phase === 'pool' && m.pool === pi);
+      const find = (x, y) => poolMatches.find((m) => (m.a === x && m.b === y) || (m.a === y && m.b === x));
+      const size = ids.length;
+      const cross = `<table class="d-table d-cross size-${Math.min(size, 10)}">
+        <thead><tr><th>Équipe</th>${ids.map((_, j) => `<th class="d-cross-h">${j + 1}</th>`).join('')}</tr></thead>
+        <tbody>${ids.map((x, i) => `<tr><th class="d-cross-team"><span class="d-cross-n">${i + 1}</span>${side({ a: x }, 'a')}</th>
+          ${ids.map((y) => {
+            if (x === y) return '<td class="d-cross-self"></td>';
+            const m = find(x, y);
+            return `<td class="d-cross-cell"><span class="d-cross-meta">${m ? `${m.id} · ${formatTime(m.start)}` : ''}</span><span class="d-cross-score"><i></i><b>–</b><i></i></span></td>`;
+          }).join('')}</tr>`).join('')}</tbody>
+      </table>`;
+      const ranking = `<table class="d-table d-rank">
+        <thead><tr><th>Rang</th><th>Équipe</th><th>J</th><th>G</th><th>N</th><th>P</th><th>Pts +</th><th>Pts −</th><th>Diff.</th><th>Points</th></tr></thead>
+        <tbody>${ids.map((_, i) => `<tr><td class="d-rank-n">${i + 1}<sup>${i === 0 ? 'er' : 'e'}</sup></td><td class="d-blank d-blank-wide"></td>${'<td class="d-blank"></td>'.repeat(8)}</tr>`).join('')}</tbody>
+      </table>`;
+      pages.push(`<section class="page page-standings">
+        ${docHead('Classement', `<span class="d-poolbadge" style="--pc:${color}">${poolName(pi)}</span> Poule ${poolName(pi)}`, color, `${size} équipes · ${poolMatches.length} matchs`)}
+        <h2 class="d-h2">Résultats</h2>
+        <p class="d-help">Chaque case donne le score de l'équipe de la ligne (à gauche) contre celle de la colonne.</p>
+        ${cross}
+        <h2 class="d-h2">Classement final</h2>
+        ${ranking}
+        <div class="d-legend">
+          <p><strong>J</strong> joués · <strong>G</strong> gagnés · <strong>N</strong> nuls · <strong>P</strong> perdus · <strong>Pts +/−</strong> points marqués / encaissés</p>
+          <p class="d-scale">Barème : victoire <i></i> pts · nul <i></i> pts · défaite <i></i> pts · forfait <i></i> pts</p>
+          <p>En cas d'égalité : confrontation directe, puis différence de points, puis points marqués.</p>
+        </div>
+      </section>`);
+    });
+  }
+
   /* ---- Planning par équipe */
   if (opts.teams) {
     for (const tm of T.teams) {

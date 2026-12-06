@@ -92,6 +92,33 @@
 .d-court-table td { padding-top: 2.2mm; padding-bottom: 2.2mm; }
 .d-scorecell { text-align: center; white-space: nowrap; }
 
+/* Classement par poule */
+.d-poolbadge { display: inline-grid; place-items: center; width: 15mm; height: 15mm; border-radius: 3.5mm; background: var(--pc); color: #fff; border: 2px solid #1d1b3a; font-size: 24pt; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); transform: rotate(-4deg); }
+.d-h2 { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 15pt; margin: 6mm 0 1.5mm; }
+.d-help { font-size: 9.5pt; color: #4a4766; margin: 0 0 2.5mm; }
+.d-cross { table-layout: fixed; }
+.d-cross thead th:first-child { width: 46mm; }
+.d-cross-h { text-align: center !important; }
+.d-cross td, .d-cross th { border: 1px solid #c9c0b1; }
+.d-cross-team { text-align: left; font-weight: 800; font-size: 9.5pt; background: #fbf7f0; }
+.d-cross-n { display: inline-grid; place-items: center; width: 5mm; height: 5mm; margin-right: 1.5mm; border-radius: 50%; background: #1d1b3a; color: #fff; font-size: 7.5pt; }
+.d-cross-self { background: repeating-linear-gradient(-45deg, #eee7da, #eee7da 2mm, #fff 2mm, #fff 4mm); }
+.d-cross-cell { text-align: center; padding: 1.2mm .8mm !important; height: 15mm; }
+.d-cross-meta { display: block; font-size: 6.5pt; color: #4a4766; font-weight: 700; margin-bottom: 1mm; white-space: nowrap; }
+.d-cross-score { display: inline-flex; align-items: center; gap: .8mm; }
+.d-cross-score i { display: inline-block; width: 7mm; height: 6.5mm; border: 1.4px solid #1d1b3a; border-radius: 1.5mm; }
+.d-cross-score b { font-size: 8pt; }
+.d-cross.size-7 .d-cross-score i, .d-cross.size-8 .d-cross-score i { width: 5.5mm; }
+.d-cross.size-9 .d-cross-score i, .d-cross.size-10 .d-cross-score i { width: 4.5mm; height: 5.5mm; }
+.d-cross.size-9 .d-cross-meta, .d-cross.size-10 .d-cross-meta { display: none; }
+.d-rank td, .d-rank th { border: 1px solid #c9c0b1; text-align: center; }
+.d-rank thead th { text-align: center; }
+.d-rank td { height: 10mm; }
+.d-rank-n { font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 13pt; width: 14mm; background: #fbf7f0; }
+.d-blank-wide { width: 52mm; }
+.d-legend { margin-top: 5mm; font-size: 9.5pt; color: #4a4766; display: grid; gap: 1.5mm; }
+.d-scale i { display: inline-block; width: 9mm; border-bottom: 1.5px solid #1d1b3a; margin: 0 1mm; }
+
 /* Panneau de terrain */
 .page-sign { display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; padding: 16mm 14mm; border-top: 14mm solid var(--cc); }
 .sign-top { display: flex; align-items: center; gap: 3mm; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 18pt; }

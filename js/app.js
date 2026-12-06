@@ -1,5 +1,8 @@
 // Sportoo — interface
-import { buildSchedule, poolName, poolColor, formatTime, formatDuration, finalsPlan, clampInt } from './scheduler.js';
+import {
+  buildSchedule, poolName, poolColor, formatTime, formatDuration, finalsPlan, clampInt,
+  planFromSchedule, applyMove, removeSlot,
+} from './scheduler.js';
 import {
   newTournament, normalize, makeTeam, rebalancePools, distributeTeams,
   serialize, parseTournament, saveDraft, loadDraft,
@@ -23,12 +26,12 @@ let T = null;
 let dirty = false;
 let activeTab = 'teams';
 let cache = { key: null, value: null };
-const ui = { pasteOpen: false, highlight: '', docs: { full: true, teams: true, courts: true, signs: true }, popPools: false };
+const ui = { pasteOpen: false, highlight: '', docs: { full: true, standings: true, teams: true, courts: true, signs: true }, popPools: false, moving: null };
 
 /* ---------------------------------------------------------------- Données */
 
 function schedule() {
-  const key = JSON.stringify([T.pools, T.settings, T.courts.length]);
+  const key = JSON.stringify([T.pools, T.settings, T.courts.length, T.plan, T.teams.map((x) => x.name)]);
   if (key !== cache.key) cache = { key, value: buildSchedule(T) };
   return cache.value;
 }
@@ -433,33 +436,55 @@ function matchSide(m, side) {
   return `<span class="side side-tbd">${esc(side === 'a' ? m.labelA : m.labelB)}</span>`;
 }
 
+const sideText = (m, side) => (side === 'a' ? (m.a ? teamName(m.a) : m.labelA) : (m.b ? teamName(m.b) : m.labelB));
+
 function matchCard(m) {
   const isPool = m.phase === 'pool';
   const color = isPool ? poolColor(m.pool) : '#1d1b3a';
   const hl = ui.highlight && (m.a === ui.highlight || m.b === ui.highlight);
   const dim = ui.highlight && !hl;
-  return `<div class="match ${isPool ? '' : 'match-final'} ${hl ? 'is-hl' : ''} ${dim ? 'is-dim' : ''}" style="--pc:${color}">
-    <span class="match-tag">${m.id} · ${isPool ? `Poule ${poolName(m.pool)}` : esc(m.roundName)}</span>
-    ${matchSide(m, 'a')}<span class="vs" aria-label="contre">vs</span>${matchSide(m, 'b')}
+  const picked = ui.moving === m.key;
+  const court = T.courts[m.court]?.name || `Terrain ${m.court + 1}`;
+  const label = ui.moving && !picked
+    ? `Échanger avec ${m.id} : ${sideText(m, 'a')} contre ${sideText(m, 'b')}`
+    : `${m.id}, ${formatTime(m.start)}, ${court} : ${sideText(m, 'a')} contre ${sideText(m, 'b')}. ${picked ? 'Sélectionné, choisissez où le placer.' : 'Activer pour déplacer.'}`;
+  return `<div class="match ${isPool ? '' : 'match-final'} ${hl ? 'is-hl' : ''} ${dim ? 'is-dim' : ''} ${picked ? 'is-picked' : ''} ${m.issues.length ? 'has-issue' : ''}"
+      style="--pc:${color}" role="button" tabindex="0" draggable="true"
+      data-action="pick" data-id="${esc(m.key)}" data-mkey="${esc(m.key)}" data-slot="${m.slot}" data-court="${m.court}"
+      aria-pressed="${picked}" aria-label="${esc(label)}">
+    <span class="match-tag"><span>${m.id} · ${isPool ? `Poule ${poolName(m.pool)}` : esc(m.roundName)}</span><span class="grip" aria-hidden="true">⋮⋮</span></span>
+    ${matchSide(m, 'a')}<span class="vs" aria-hidden="true">vs</span>${matchSide(m, 'b')}
+    ${m.issues.length ? `<span class="match-issue"><span aria-hidden="true">⚠</span> ${esc(m.issues.join(' · '))}</span>` : ''}
   </div>`;
+}
+
+function insertRow(i, cols, last = false) {
+  return `<tr class="insert-tr"><th scope="row"><span>${last ? 'Nouveau créneau à la fin' : 'Nouveau créneau ici'}</span></th>
+    ${Array.from({ length: cols }, (_, c) => `<td data-drop-slot="${i}" data-drop-court="${c}" data-insert="1">
+      <button type="button" class="drop-btn drop-insert" data-action="place" data-name="insert" data-slot="${i}" data-court="${c}" data-id="ins-${i}-${c}" aria-label="Créer un nouveau créneau${last ? ' à la fin' : ` avant le créneau ${i + 1}`}, ${esc(T.courts[c]?.name || '')}">+ ici</button></td>`).join('')}
+  </tr>`;
 }
 
 function renderPlanning() {
   const sc = schedule();
   const s = sc.summary;
-  const C = T.courts.length;
-  const usedCourts = Math.max(1, ...sc.slots.map((sl) => Math.max(0, ...sl.matches.map((m) => m.court + 1))));
-  const cols = Math.min(C, usedCourts);
+  const cols = T.courts.length;
   const icons = { error: '⛔', warn: '⚠️', info: '💡' };
+  const moving = ui.moving ? sc.slots.flatMap((sl) => sl.matches).find((m) => m.key === ui.moving) : null;
+  if (ui.moving && !moving) ui.moving = null;
 
   const rows = sc.slots.map((sl) => {
     const pause = sl.pause ? `<tr class="pause-tr"><td colspan="${cols + 1}"><span>☕ ${esc(sl.pause.label)} · ${formatTime(sl.pause.start)} – ${formatTime(sl.pause.end)}</span></td></tr>` : '';
     const cells = Array.from({ length: cols }, (_, c) => {
       const m = sl.matches.find((x) => x.court === c);
-      return `<td>${m ? matchCard(m) : '<span class="empty-cell">—</span>'}</td>`;
+      const inner = m ? matchCard(m)
+        : (moving ? `<button type="button" class="drop-btn" data-action="place" data-slot="${sl.index}" data-court="${c}" data-id="cell-${sl.index}-${c}" aria-label="Placer ${moving.id} à ${formatTime(sl.start)}, ${esc(T.courts[c]?.name || '')}">Placer ici</button>` : '<span class="empty-cell">—</span>');
+      return `<td data-drop-slot="${sl.index}" data-drop-court="${c}">${inner}</td>`;
     }).join('');
-    return `${pause}<tr><th scope="row" class="time-cell">${formatTime(sl.start)}<small>${formatTime(sl.end)}</small></th>${cells}</tr>`;
-  }).join('');
+    const empty = !sl.matches.length;
+    return `${insertRow(sl.index, cols)}${pause}<tr class="${empty ? 'rest-tr' : ''}"><th scope="row" class="time-cell">${formatTime(sl.start)}<small>${formatTime(sl.end)}</small>
+      ${empty ? `<span class="rest-label">Repos</span><button type="button" class="mini-btn" data-action="remove-slot" data-slot="${sl.index}" data-id="rm-${sl.index}" aria-label="Supprimer le créneau vide de ${formatTime(sl.start)}">Supprimer</button>` : ''}</th>${cells}</tr>`;
+  }).join('') + insertRow(sc.slots.length, cols, true);
 
   const stats = T.teams.map((tm) => {
     const st = sc.teamStats.get(tm.id);
@@ -472,18 +497,18 @@ function renderPlanning() {
       <td>${st.matches.length}</td>
       <td>${first ? formatTime(first.start) : '—'}</td>
       <td>${lastM ? formatTime(lastM.end) : '—'}</td>
-      <td>${st.maxStreak}</td>
+      <td class="${st.maxStreak > s.maxConsecutive ? 'bad' : ''}">${st.maxStreak}</td>
       <td>${st.matches.length > 1 ? formatDuration(st.longestWait) : '—'}</td>
     </tr>`;
   }).join('');
 
-  return `${head('Le planning', 'Il se met à jour tout seul dès que vous modifiez une donnée du tournoi.', '📋')}
+  return `${head('Le planning', 'Il se met à jour tout seul dès que vous modifiez une donnée du tournoi. Cliquez sur un match (ou glissez-le) pour le déplacer.', '📋')}
   <div class="summary-strip">
     <div class="sum"><span class="sum-label">Début</span><span class="sum-value">${formatTime(s.start)}</span></div>
     <div class="sum sum-hot"><span class="sum-label">Fin estimée</span><span class="sum-value">${formatTime(s.end)}</span></div>
     <div class="sum"><span class="sum-label">Matchs</span><span class="sum-value">${s.poolMatchCount + s.finalMatchCount}</span></div>
     <div class="sum"><span class="sum-label">Matchs / équipe</span><span class="sum-value">${s.minPerTeam === s.maxPerTeam ? s.minPerTeam : `${s.minPerTeam}–${s.maxPerTeam}`}</span></div>
-    <div class="sum ${s.maxStreak <= 1 ? 'sum-ok' : ''}"><span class="sum-label">Max d'affilée</span><span class="sum-value">${s.maxStreak}</span></div>
+    <div class="sum ${s.maxStreak <= s.maxConsecutive ? 'sum-ok' : 'sum-bad'}"><span class="sum-label">Max d'affilée</span><span class="sum-value">${s.maxStreak}</span></div>
   </div>
   ${sc.warnings.length ? `<ul class="warnings">${sc.warnings.map((w) => `<li class="w-${w.level}"><span aria-hidden="true">${icons[w.level]}</span> ${esc(w.text)}</li>`).join('')}</ul>` : ''}
   <div class="toolbar">
@@ -492,14 +517,22 @@ function renderPlanning() {
         <option value="">Toutes les équipes</option>
         ${T.teams.map((tm) => `<option value="${tm.id}" ${ui.highlight === tm.id ? 'selected' : ''}>${esc(tm.name)}</option>`).join('')}
       </select></label>
-    <button type="button" class="btn" data-action="reshuffle">🔀 Proposer une autre organisation</button>
+    <div class="btn-row btn-row-tight">
+      ${sc.manual ? `<span class="manual-chip">✋ Ajusté à la main</span>
+        <button type="button" class="btn" data-action="reset-plan">↺ Revenir au planning automatique</button>`
+        : '<button type="button" class="btn" data-action="reshuffle">🔀 Proposer une autre organisation</button>'}
+    </div>
   </div>
+  <div class="move-banner ${moving ? 'is-on' : ''}" role="status" aria-live="polite">${moving ? `
+    <span><strong>Déplacement de ${moving.id}</strong> (${esc(sideText(moving, 'a'))} – ${esc(sideText(moving, 'b'))}) : cliquez sur une case libre, sur un autre match pour les échanger, ou sur « + ici » pour créer un créneau.</span>
+    <button type="button" class="btn btn-small" data-action="cancel-move">Annuler <kbd>Échap</kbd></button>` : ''}</div>
   ${sc.slots.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="Grille du planning">
-    <table class="plan-table">
-      <thead><tr><th scope="col">Horaire</th>${T.courts.slice(0, cols).map((c, i) => `<th scope="col"><span class="court-num" style="--pc:${courtColor(i)}" aria-hidden="true">${i + 1}</span> ${esc(c.name)}</th>`).join('')}</tr></thead>
+    <table class="plan-table ${moving ? 'is-moving' : ''}" id="plan-table">
+      <thead><tr><th scope="col">Horaire</th>${T.courts.map((c, i) => `<th scope="col"><span class="court-num" style="--pc:${courtColor(i)}" aria-hidden="true">${i + 1}</span> ${esc(c.name)}</th>`).join('')}</tr></thead>
       <tbody>${rows}</tbody>
     </table>
-  </div>` : '<div class="card"><p>Aucun match à planifier pour l\'instant.</p></div>'}
+  </div>
+  <p class="hint">Un créneau qui n'a plus aucun match est supprimé automatiquement, et les horaires suivants sont recalculés.</p>` : '<div class="card"><p>Aucun match à planifier pour l\'instant.</p></div>'}
   <div class="card">
     <h3>Le récap par équipe</h3>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Récapitulatif par équipe">
@@ -511,12 +544,24 @@ function renderPlanning() {
   ${navButtons()}`;
 }
 
+function moveMatch(key, slot, court, insert = false) {
+  const plan = planFromSchedule(schedule());
+  T.plan = applyMove(plan, key, { slot, court, insert });
+  ui.moving = null;
+  changed(true);
+  const sc = schedule();
+  const m = sc.slots.flatMap((sl) => sl.matches).find((x) => x.key === key);
+  toast(m ? `Match déplacé à ${formatTime(m.start)} — ${T.courts[m.court]?.name || ''}` : 'Match déplacé');
+  setTimeout(() => $(`[data-mkey="${CSS.escape(key)}"]`)?.focus({ preventScroll: true }), 0);
+}
+
 /* ---------------------------------------------------------------- 5. Documents */
 
 function renderDocs() {
   const d = ui.docs;
   const opts = [
     ['full', 'Planning complet', 'La grille de tous les matchs, à afficher dans le gymnase.'],
+    ['standings', 'Classement par poule', `Une feuille par poule (${T.pools.length}) : tableau des résultats et classement à remplir.`],
     ['teams', 'Planning par équipe', `Une feuille par équipe (${T.teams.length}) avec ses matchs et ses temps de repos.`],
     ['courts', 'Planning par table de marque', `Une feuille par terrain (${T.courts.length}) avec des cases pour noter les scores.`],
     ['signs', 'Panneaux des terrains', 'Un gros numéro par feuille A4 pour repérer chaque terrain / table de marque.'],
@@ -642,8 +687,34 @@ function onClick(e) {
       break;
     case 'reshuffle':
       T.settings.seed = 2 + Math.floor(Math.random() * 1e9);
+      T.plan = null;
       changed(true);
       toast('Nouvelle organisation proposée');
+      break;
+    case 'pick': {
+      const key = el.dataset.mkey;
+      if (ui.moving && ui.moving !== key) moveMatch(ui.moving, Number(el.dataset.slot), Number(el.dataset.court));
+      else { ui.moving = ui.moving === key ? null : key; renderActive(); }
+      break;
+    }
+    case 'place':
+      if (ui.moving) moveMatch(ui.moving, Number(el.dataset.slot), Number(el.dataset.court), name === 'insert');
+      break;
+    case 'cancel-move':
+      ui.moving = null;
+      renderActive();
+      break;
+    case 'remove-slot':
+      T.plan = removeSlot(planFromSchedule(schedule()), Number(el.dataset.slot));
+      changed(true);
+      toast('Créneau vide supprimé');
+      break;
+    case 'reset-plan':
+      if (!confirm('Revenir au planning automatique ? Vos déplacements manuels seront perdus.')) return;
+      T.plan = null;
+      ui.moving = null;
+      changed(true);
+      toast('Planning automatique rétabli');
       break;
     case 'print':
       window.print();
@@ -705,7 +776,16 @@ function onChange(e) {
 
 function setupDnD(main) {
   let dragId = null;
+  let dragMatch = null;
   main.addEventListener('dragstart', (e) => {
+    const card = e.target.closest?.('.match[data-mkey]');
+    if (card) {
+      dragMatch = card.dataset.mkey;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragMatch);
+      setTimeout(() => { card.classList.add('dragging'); $('#plan-table')?.classList.add('is-dragging'); }, 0);
+      return;
+    }
     const chip = e.target.closest?.('.chip[data-team]');
     if (!chip) return;
     dragId = chip.dataset.team;
@@ -715,9 +795,19 @@ function setupDnD(main) {
   });
   main.addEventListener('dragend', () => {
     dragId = null;
+    dragMatch = null;
+    $('#plan-table')?.classList.remove('is-dragging');
     $$('.dragging, .drop-over', main).forEach((x) => x.classList.remove('dragging', 'drop-over'));
   });
   main.addEventListener('dragover', (e) => {
+    if (dragMatch) {
+      const cell = e.target.closest?.('[data-drop-slot]');
+      if (!cell) return;
+      e.preventDefault();
+      $$('.drop-over', main).forEach((x) => x !== cell && x.classList.remove('drop-over'));
+      cell.classList.add('drop-over');
+      return;
+    }
     const zone = e.target.closest?.('[data-drop]');
     if (!zone || !dragId) return;
     e.preventDefault();
@@ -725,6 +815,15 @@ function setupDnD(main) {
     zone.classList.add('drop-over');
   });
   main.addEventListener('drop', (e) => {
+    if (dragMatch) {
+      const cell = e.target.closest?.('[data-drop-slot]');
+      if (!cell) return;
+      e.preventDefault();
+      const key = dragMatch;
+      dragMatch = null;
+      moveMatch(key, Number(cell.dataset.dropSlot), Number(cell.dataset.dropCourt), cell.dataset.insert === '1');
+      return;
+    }
     const zone = e.target.closest?.('[data-drop]');
     if (!zone || !dragId) return;
     e.preventDefault();
@@ -785,6 +884,8 @@ function init() {
   main.addEventListener('change', onChange);
   main.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches('input[type="number"]')) e.target.blur();
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-action]')) { e.preventDefault(); e.target.click(); }
+    if (e.key === 'Escape' && ui.moving) { ui.moving = null; renderActive(); }
   });
   main.addEventListener('toggle', (e) => { if (e.target.matches?.('details.paste')) ui.pasteOpen = e.target.open; }, true);
   setupDnD(main);

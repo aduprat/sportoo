@@ -14,8 +14,9 @@ Sportoo aide à préparer un tournoi de basket-ball, ou de n'importe quel sport 
    - dans chaque poule, toutes les équipes se rencontrent ;
    - une équipe ne joue jamais plus que le nombre de matchs d'affilée autorisé (1 par défaut : toujours un créneau de repos) ;
    - on cherche le planning le plus court, avec des temps d'attente aussi réguliers que possible ;
-   - une poule garde autant que possible le même terrain.
-5. **Documents** (impression ou PDF) : planning complet, planning par équipe, planning par table de marque (avec cases pour les scores), panneaux de terrain (gros numéro sur une feuille A4).
+   - une poule garde autant que possible le même terrain ;
+   - **ajustement manuel** : cliquez sur un match (ou glissez-le) puis sur une case libre, sur un autre match (échange) ou sur « + ici » (nouveau créneau). Un créneau qui n'a plus de match est supprimé et les horaires sont recalculés. Les conflits (équipe en double, trop de matchs d'affilée, phase finale trop tôt) sont signalés en rouge. Le bouton « Revenir au planning automatique » annule les ajustements.
+5. **Documents** (impression ou PDF) : planning complet, feuille de classement par poule (tableau des résultats + classement à remplir), planning par équipe, planning par table de marque (avec cases pour les scores), panneaux de terrain (gros numéro sur une feuille A4).
 
 ## Sauvegarde
 

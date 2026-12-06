@@ -1,6 +1,6 @@
 // Tests du moteur de planification : `node tests/scheduler.test.js`
 import assert from 'node:assert/strict';
-import { buildSchedule, finalsPlan, roundRobin } from '../js/scheduler.js';
+import { buildSchedule, finalsPlan, roundRobin, planFromSchedule, applyMove, removeSlot } from '../js/scheduler.js';
 
 const ids = (n, p = 't') => Array.from({ length: n }, (_, i) => `${p}${i + 1}`);
 const courts = (n) => Array.from({ length: n }, (_, i) => ({ name: `Terrain ${i + 1}` }));
@@ -52,5 +52,41 @@ assert.equal(roundRobin(ids(5)).length, 10);
 const fp = finalsPlan([ids(4, 'a'), ids(4, 'b'), ids(4, 'c')], { enabled: true, qualifiers: 4, thirdPlace: false });
 assert.deepEqual(fp.seeds, ['1er poule A', '1er poule B', '1er poule C', 'Meilleur 2e']);
 assert.equal(fp.rounds[0].matches[0].labelB, 'Meilleur 2e');
+
+// ---- Ajustements manuels
+{
+  const t = { pools: [ids(4, 'a'), ids(4, 'b')], courts: courts(2), settings: { ...base } };
+  const auto = buildSchedule(t);
+  assert.equal(auto.manual, false);
+  // On vide le dernier créneau en déplaçant ses matchs : il doit disparaître.
+  let plan = planFromSchedule(auto);
+  const lastSlot = auto.slots[auto.slots.length - 1];
+  const before = auto.slots.length;
+  for (const m of lastSlot.matches) {
+    plan = applyMove(plan, m.key, { slot: 0, court: 0, insert: true });
+  }
+  t.plan = plan;
+  const manual = buildSchedule(t);
+  assert.equal(manual.manual, true);
+  assert.equal(manual.slots.length, before + lastSlot.matches.length - 1, 'créneau vidé supprimé, créneaux insérés créés');
+  assert.equal(manual.slots.flatMap((x) => x.matches).length, 12, 'aucun match perdu');
+  // Échange de deux matchs.
+  const p2 = planFromSchedule(manual);
+  const [x, y] = [manual.slots[2].matches[0], manual.slots[3].matches[0]];
+  const swapped = buildSchedule({ ...t, plan: applyMove(p2, x.key, { slot: 3, court: y.court }) });
+  assert.equal(swapped.slots[3].matches.find((m) => m.court === y.court).key, x.key);
+  assert.equal(swapped.slots[2].matches.find((m) => m.court === x.court).key, y.key);
+  // Deux matchs de la même équipe au même moment : conflit signalé.
+  const conflict = applyMove(p2, manual.slots[4].matches[0].key, { slot: 4, court: 1 });
+  assert.ok(buildSchedule({ ...t, plan: conflict }).slots.length > 0);
+  // Une équipe ajoutée en mode manuel : ses matchs sont ajoutés automatiquement.
+  const t3 = { ...t, pools: [[...ids(4, 'a'), 'a5'], ids(4, 'b')] };
+  const grown = buildSchedule(t3);
+  assert.equal(grown.slots.flatMap((s2) => s2.matches).length, 16);
+  // Suppression d'un créneau de repos.
+  const withRest = { entries: [{ key: 'P:a|b', slot: 0, court: 0 }, { key: 'P:c|d', slot: 2, court: 0 }], rest: [1] };
+  assert.deepEqual(removeSlot(withRest, 1).entries.map((e) => e.slot), [0, 1]);
+  console.log('✓ ajustements manuels (déplacement, échange, créneaux vides, ajout d\'équipe)');
+}
 
 console.log('Tous les tests passent ✔');

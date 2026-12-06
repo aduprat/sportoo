@@ -42,6 +42,7 @@ export function newTournament() {
     teams: Array.from({ length: 8 }, (_, i) => makeTeam(i)),
     pools: [],
     courts: [{ name: 'Terrain 1' }, { name: 'Terrain 2' }],
+    plan: null,
     settings: structuredClone(DEFAULT_SETTINGS),
   };
   return normalize(t);
@@ -107,6 +108,15 @@ export function normalize(t) {
     pools[target].push(id);
   }
   t.pools = pools;
+
+  // Planning ajusté à la main (null = planning automatique).
+  if (t.plan && Array.isArray(t.plan.entries)) {
+    const entries = t.plan.entries
+      .filter((e) => e && typeof e.key === 'string')
+      .map((e) => ({ key: e.key, slot: clampInt(e.slot, 0, 1999, 0), court: clampInt(e.court, 0, 49, 0) }));
+    const rest = (Array.isArray(t.plan.rest) ? t.plan.rest : []).map((r) => clampInt(r, 0, 1999, 0));
+    t.plan = entries.length ? { entries, rest } : null;
+  } else t.plan = null;
   return t;
 }
 

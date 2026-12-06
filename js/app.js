@@ -2,12 +2,12 @@
 import {
   buildSchedule, poolName, poolColor, formatTime, formatDuration, finalsPlan, clampInt,
   planFromSchedule, applyMove, removeSlot,
-} from './scheduler.js';
+} from './scheduler.js?v=202612061723';
 import {
   newTournament, normalize, makeTeam, rebalancePools, distributeTeams,
   serialize, parseTournament, saveDraft, loadDraft,
-} from './state.js';
-import { renderDocuments, courtColor } from './documents.js';
+} from './state.js?v=202612061723';
+import { renderDocuments, courtColor } from './documents.js?v=202612061723';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -455,7 +455,7 @@ function matchCard(m) {
     <span class="match-tag"><span>${m.id} · ${isPool ? `Poule ${poolName(m.pool)}` : esc(m.roundName)}</span><span class="grip" aria-hidden="true">⋮⋮</span></span>
     ${matchSide(m, 'a')}<span class="vs" aria-hidden="true">vs</span>${matchSide(m, 'b')}
     ${m.issues.length ? `<span class="match-issue"><span aria-hidden="true">⛔</span> ${esc(m.issues.join(' · '))}</span>` : ''}
-    ${m.warns.length ? `<span class="match-warn"><span aria-hidden="true">⚠</span> ${esc(m.warns.join(' · '))}</span>` : ''}
+    ${m.chained.length ? `<span class="match-warn" title="${esc(m.warns.join(' · '))}"><span aria-hidden="true">⚠</span> Sans repos : ${esc(m.chained.map(teamName).join(', '))}</span>` : ''}
   </div>`;
 }
 
@@ -480,7 +480,7 @@ function renderPlanning() {
       const m = sl.matches.find((x) => x.court === c);
       const inner = m ? matchCard(m)
         : (moving ? `<button type="button" class="drop-btn" data-action="place" data-slot="${sl.index}" data-court="${c}" data-id="cell-${sl.index}-${c}" aria-label="Placer ${moving.id} à ${formatTime(sl.start)}, ${esc(T.courts[c]?.name || '')}">Placer ici</button>` : '<span class="empty-cell">—</span>');
-      return `<td data-drop-slot="${sl.index}" data-drop-court="${c}">${inner}</td>`;
+      return `<td data-drop-slot="${sl.index}" data-drop-court="${c}"><div class="cell">${inner}</div></td>`;
     }).join('');
     const empty = !sl.matches.length;
     return `${insertRow(sl.index, cols)}${pause}<tr class="${empty ? 'rest-tr' : ''}"><th scope="row" class="time-cell">${formatTime(sl.start)}<small>${formatTime(sl.end)}</small>

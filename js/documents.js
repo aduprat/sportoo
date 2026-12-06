@@ -1,5 +1,5 @@
 // Sportoo — documents imprimables (A4)
-import { poolName, poolColor, formatTime, formatDuration } from './scheduler.js';
+import { poolName, poolColor, formatTime, formatDuration } from './scheduler.js?v=202612061723';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BALL = '<svg class="doc-ball" viewBox="0 0 64 64" aria-hidden="true"><use href="#ball"/></svg>';

@@ -31,6 +31,8 @@ npm start        # serveur local (ou : python3 -m http.server)
 npm test         # tests du moteur de planification
 ```
 
+Avant chaque mise en ligne : `node tools/bump-version.mjs` (numéro de version sur les fichiers CSS/JS, pour que les navigateurs ne gardent pas une ancienne version en cache).
+
 - `js/scheduler.js` : moteur de planification (pur, testable avec Node)
 - `js/state.js` : modèle de données, normalisation, fichier JSON
 - `js/app.js` : interface

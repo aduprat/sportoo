@@ -462,7 +462,7 @@ export function buildSchedule(t) {
     const tl = timeline.get(i);
     const ms = sl.matches.map((m) => {
       num++;
-      return { ...m, num, id: `M${num}`, slot: i, start: tl.start, end: tl.end, issues: [], warns: [] };
+      return { ...m, num, id: `M${num}`, slot: i, start: tl.start, end: tl.end, issues: [], warns: [], chained: [] };
     });
     slots.push({ index: i, start: tl.start, end: tl.end, pause: tl.pause, matches: ms, phase: ms.some((m) => m.phase === 'final') ? 'final' : 'pool' });
   });
@@ -488,7 +488,7 @@ export function buildSchedule(t) {
       // Deux créneaux qui se suivent sans pause entre eux = matchs consécutifs.
       if (prev && m.slot === prev.slot + 1 && !slots[m.slot].pause) run++; else run = 1;
       if (prev) st.longestWait = Math.max(st.longestWait, m.start - prev.end);
-      if (run >= 2) m.warns.push(`${nameOf(id)} enchaîne ${run} matchs d'affilée`);
+      if (run >= 2) { m.warns.push(`${nameOf(id)} enchaîne ${run} matchs d'affilée`); m.chained.push(id); }
       st.maxStreak = Math.max(st.maxStreak, run);
       prev = m;
     }

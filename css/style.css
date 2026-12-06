@@ -321,7 +321,7 @@ select { cursor: pointer; }
 .match {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .25rem .5rem;
   padding: .45rem .6rem .55rem; border-radius: 12px; background: var(--cream);
-  border: 2px solid var(--line); border-left: 8px solid var(--pc); min-width: 220px;
+  border: 2px solid var(--line); border-left: 8px solid var(--pc); min-width: 190px;
   transition: opacity .15s, transform .15s;
 }
 .match-tag { grid-column: 1 / -1; font-size: .75rem; font-weight: 800; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .03em; }
@@ -350,8 +350,8 @@ select { cursor: pointer; }
 .match .grip { opacity: .45; }
 .match.is-picked { background: var(--sun); box-shadow: 0 0 0 3px var(--violet), 3px 3px 0 var(--ink); transform: rotate(-1deg); opacity: 1; }
 .match.dragging { opacity: .35; }
-.match.has-issue { border-color: #c92a2a; background: #fff0f0; }
-.match.has-warn { border-color: #d9480f; background: #fff4e6; }
+.match.has-issue { border-top-color: #c92a2a; border-right-color: #c92a2a; border-bottom-color: #c92a2a; background: #fff0f0; }
+.match.has-warn { border-top-color: #d9480f; border-right-color: #d9480f; border-bottom-color: #d9480f; background: #fff4e6; }
 .match-warn { grid-column: 1 / -1; font-size: .78rem; font-weight: 800; color: #a63a07; line-height: 1.25; }
 .match-issue { grid-column: 1 / -1; font-size: .78rem; font-weight: 800; color: #b02525; line-height: 1.25; }
 .plan-table.is-moving .match:not(.is-picked) { outline: 2px dashed var(--violet); outline-offset: 2px; }
@@ -411,4 +411,13 @@ select { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Cartes de match étroites (beaucoup de terrains) : équipes l'une sous l'autre. */
+.plan-table .cell { container-type: inline-size; }
+@container (max-width: 270px) {
+  .match { grid-template-columns: 1fr; gap: .1rem; min-width: 0; }
+  .match .vs { font-size: .7rem; line-height: 1; padding-left: 1.1rem; }
+  .vs + .side { justify-self: start; justify-content: flex-start; text-align: left; }
+  .side { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 }

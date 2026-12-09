@@ -87,6 +87,11 @@
 .d-rest { text-align: center; font-size: 9.5pt; font-weight: 700; color: #4a4766; padding: 1.5mm 0; position: relative; }
 .d-rest::before { content: ''; position: absolute; left: 15mm; top: 0; bottom: 0; border-left: 2px dashed #b9b1a3; }
 .d-chained { color: #a63a07; }
+.d-rest-after { padding: 1.2mm 0; }
+.d-tm-pause { display: flex; align-items: center; gap: 5mm; padding: 2.5mm 4mm; border: 2px dashed #1d1b3a; border-radius: 4mm; background: repeating-linear-gradient(-45deg, #fff1bf, #fff1bf 3mm, #fff8dc 3mm, #fff8dc 6mm); break-inside: avoid; }
+.d-tm-pause-time { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 15pt; min-width: 27mm; color: #4a4766; }
+.d-tm-pause-body { font-size: 12pt; }
+.d-tm-pause-dur { color: #4a4766; font-weight: 600; }
 .d-callout { margin-top: 6mm; padding: 4mm 5mm; border-radius: 4mm; background: #fff1bf; border: 2px solid #1d1b3a; font-size: 11.5pt; }
 
 /* Table de marque */

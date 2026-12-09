@@ -1,5 +1,5 @@
 // Sportoo — documents imprimables (A4)
-import { poolName, poolColor, formatTime, formatDuration } from './scheduler.js?v=202612061723';
+import { poolName, poolColor, formatTime, formatDuration } from './scheduler.js?v=202612090812';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BALL = '<svg class="doc-ball" viewBox="0 0 64 64" aria-hidden="true"><use href="#ball"/></svg>';
@@ -117,13 +117,21 @@ export function renderDocuments(T, sched, opts) {
       const ms = st ? st.matches : [];
       const pi = poolOf(tm.id);
       const mates = (T.pools[pi] || []).filter((x) => x !== tm.id).map((x) => esc(teams.get(x)?.name)).join(', ');
+      // Toutes les pauses du tournoi, placées dans l'ordre chronologique avec les matchs.
+      const pauses = sched.slots.filter((sl) => sl.pause).map((sl) => ({ ...sl.pause, slot: sl.index }));
+      const pauseItem = (p) => `<li class="d-tm-pause"><span class="d-tm-pause-time">${formatTime(p.start)}</span>
+        <span class="d-tm-pause-body"><span aria-hidden="true">☕</span> <strong>${esc(p.label)}</strong> · jusqu'à ${formatTime(p.end)} <span class="d-tm-pause-dur">(${formatDuration(p.end - p.start)})</span></span></li>`;
       let prev = null;
+      let pi2 = 0;
       const items = ms.map((m) => {
         const opp = m.a === tm.id ? m.b : m.a;
         const rest = prev ? m.start - prev.end : null;
         const chained = prev && m.slot === prev.slot + 1 && !sched.slots[m.slot].pause;
+        let before = '';
+        while (pi2 < pauses.length && pauses[pi2].slot <= m.slot) before += pauseItem(pauses[pi2++]);
+        const restLine = rest !== null ? `<li class="d-rest ${chained ? 'd-chained' : ''}">${chained ? `⚠ Match suivant enchaîné${rest > 0 ? ` (${formatDuration(rest)} de battement)` : ''}` : `Repos · ${formatDuration(rest)}`}</li>` : '';
         prev = m;
-        return `${rest !== null ? `<li class="d-rest ${chained ? 'd-chained' : ''}">${chained ? `⚠ Match suivant enchaîné${rest > 0 ? ` (${formatDuration(rest)} de battement)` : ''}` : `Repos · ${formatDuration(rest)}`}</li>` : ''}
+        return `${restLine}${before}${before ? '<li class="d-rest d-rest-after"></li>' : ''}
           <li class="d-tm-match">
             <span class="d-tm-time">${formatTime(m.start)}</span>
             <span class="d-tm-body">
@@ -132,7 +140,7 @@ export function renderDocuments(T, sched, opts) {
             </span>
             <span class="d-score" aria-label="Score"><i></i><b>–</b><i></i></span>
           </li>`;
-      }).join('');
+      }).join('') + (ms.length ? pauses.slice(pi2).map((p) => `<li class="d-rest d-rest-after"></li>${pauseItem(p)}`).join('') : '');
       const first = ms[0];
       const finalsStart = hasFinals ? sched.slots.find((sl) => sl.phase === 'final')?.start : null;
       pages.push(`<section class="page page-team">

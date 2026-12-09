@@ -12,7 +12,9 @@ writeFileSync('index.html', html);
 for (const f of readdirSync('js')) {
   const p = `js/${f}`;
   const src = readFileSync(p, 'utf8');
-  const out = src.replace(/(from\s+'\.\/[\w-]+)(\.js)(\?v=\w+)?'/g, `$1$2?v=${v}'`);
+  const out = src.replace(/(from\s+'\.\/[\w-]+)(\.js)(\?v=\w+)?'/g, `$1$2?v=${v}'`)
+    .replace(/const APP_VERSION = '\w*';/, `const APP_VERSION = '${v}';`);
   writeFileSync(p, out);
 }
+writeFileSync('version.json', `${JSON.stringify({ version: v })}\n`);
 console.log(`Version ${v}`);

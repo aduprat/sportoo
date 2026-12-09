@@ -1,5 +1,5 @@
 // Sportoo — modèle de données du tournoi, normalisation et brouillon local.
-import { clampInt } from './scheduler.js?v=202612090812';
+import { clampInt } from './scheduler.js?v=202612090820';
 
 export const APP_ID = 'sportoo';
 export const FORMAT_VERSION = 1;

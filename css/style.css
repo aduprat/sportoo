@@ -421,3 +421,12 @@ select { cursor: pointer; }
   .vs + .side { justify-self: start; justify-content: flex-start; text-align: left; }
   .side { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 }
+
+/* Bandeau de mise à jour */
+.update-bar {
+  position: fixed; left: 50%; top: 80px; transform: translateX(-50%); z-index: 70;
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; justify-content: center;
+  padding: .6rem .7rem .6rem 1.1rem; max-width: 94vw;
+  background: var(--paper); border: 2.5px solid var(--line); border-radius: 999px;
+  box-shadow: 4px 4px 0 var(--violet); font-weight: 800;
+}

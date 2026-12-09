@@ -2,17 +2,19 @@
 import {
   buildSchedule, poolName, poolColor, formatTime, formatDuration, finalsPlan, clampInt,
   planFromSchedule, applyMove, removeSlot,
-} from './scheduler.js?v=202612090812';
+} from './scheduler.js?v=202612090820';
 import {
   newTournament, normalize, makeTeam, rebalancePools, distributeTeams,
   serialize, parseTournament, saveDraft, loadDraft,
-} from './state.js?v=202612090812';
-import { renderDocuments, courtColor } from './documents.js?v=202612090812';
+} from './state.js?v=202612090820';
+import { renderDocuments, courtColor } from './documents.js?v=202612090820';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
+const APP_VERSION = '202612090820';
 
 const TABS = [
   { id: 'teams', label: 'Équipes' },
@@ -834,6 +836,40 @@ function setupDnD(main) {
   });
 }
 
+/* ---------------------------------------------------------------- Mises à jour */
+
+// Le navigateur peut garder une ancienne version de la page en cache. On compare
+// régulièrement avec version.json et on propose (ou fait) le rechargement.
+let updateShown = false;
+let reloading = false;
+function reloadToVersion(v) {
+  reloading = true;
+  if (T) saveDraft(T);
+  const url = new URL(location.href);
+  url.searchParams.set('v', v);
+  if (T && !$('#workspace').hidden) url.searchParams.set('reprendre', '1'); else url.searchParams.delete('reprendre');
+  location.replace(url.toString());
+}
+async function checkVersion() {
+  if (!APP_VERSION || updateShown) return;
+  try {
+    const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const { version } = await res.json();
+    if (!version || version === APP_VERSION) return;
+    // Déjà rechargé pour cette version : on évite toute boucle.
+    if (new URL(location.href).searchParams.get('v') === version) return;
+    if ($('#workspace').hidden) { reloadToVersion(version); return; }
+    updateShown = true;
+    const bar = document.createElement('div');
+    bar.className = 'update-bar no-print';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>✨ Une nouvelle version de Sportoo est disponible.</span><button type="button" class="btn btn-small btn-primary">Mettre à jour</button>';
+    bar.querySelector('button').addEventListener('click', () => reloadToVersion(version));
+    document.body.appendChild(bar);
+  } catch { /* hors ligne : on réessaiera */ }
+}
+
 /* ---------------------------------------------------------------- Démarrage */
 
 function init() {
@@ -898,10 +934,23 @@ function init() {
   home.addEventListener('drop', (e) => { e.preventDefault(); home.classList.remove('file-over'); loadFile(e.dataTransfer.files[0]); });
 
   window.addEventListener('beforeunload', (e) => {
-    if (dirty && !$('#workspace').hidden) { e.preventDefault(); e.returnValue = ''; }
+    if (dirty && !reloading && !$('#workspace').hidden) { e.preventDefault(); e.returnValue = ''; }
   });
 
   showHome();
+
+  // Retour après une mise à jour : on reprend directement le tournoi en cours.
+  const params = new URL(location.href).searchParams;
+  if (params.get('reprendre') === '1') {
+    const d = loadDraft();
+    const clean = new URL(location.href);
+    clean.searchParams.delete('reprendre');
+    history.replaceState(null, '', clean.pathname + clean.search);
+    if (d) { openWorkspace(d.data, true); toast('Sportoo est à jour ✨ — votre tournoi a été repris'); }
+  }
+  checkVersion();
+  setInterval(checkVersion, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 }
 
 init();
